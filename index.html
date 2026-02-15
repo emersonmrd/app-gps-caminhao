@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPS - Otimizador de Rotas</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Painel de controle flutuante */
+.control-panel {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  background: white;
+  border-radius: 15px;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+  padding: 20px;
+  max-width: 600px;
+  width: 90%;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 15px;
+}
+
+.header h1 {
+  font-size: 1.5em;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 5px;
+}
+
+.header p {
+  font-size: 0.85em;
+  color: #666;
+}
+
+.input-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.input-group {
+  position: relative;
+}
+
+.input-group label {
+  display: block;
+  margin-bottom: 5px;
+  color: #333;
+  font-weight: 600;
+  font-size: 0.9em;
+}
+
+.input-group input {
+  width: 100%;
+  padding: 10px;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  font-size: 0.95em;
+  transition: 0.3s;
+}
+
+.input-group input:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+/* Autocomplete dropdown */
+.autocomplete-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: white;
+  border: 2px solid #667eea;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  z-index: 1001;
+  display: none;
+}
+
+.autocomplete-item {
+  padding: 10px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 0.9em;
+}
+
+.autocomplete-item:hover {
+  background: #f5f5f5;
+}
+
+.autocomplete-item:last-child {
+  border-bottom: none;
+}
+
+.btn-group {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.btn {
+  flex: 1;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.9em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.btn-add {
+  background: #4caf50;
+  color: white;
+}
+
+.btn-add:hover {
+  background: #45a049;
+}
+
+.btn-calc {
+  background: #667eea;
+  color: white;
+}
+
+.btn-calc:hover {
+  background: #5568d3;
+}
+
+.btn-clear {
+  background: #f44336;
+  color: white;
+}
+
+.btn-clear:hover {
+  background: #da190b;
+}
+
+.destinos-container {
+  max-height: 150px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+
+.destino-item {
+  background: #f5f5f5;
+  padding: 8px 12px;
+  margin-bottom: 5px;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9em;
+}
+
+.btn-remove {
+  background: #f44336;
+  color: white;
+  border: none;
+  padding: 5px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 0.85em;
+}
+
+.btn-remove:hover {
+  background: #da190b;
+}
+
+.resultado {
+  margin-top: 10px;
+  padding: 12px;
+  background: #e3f2fd;
+  border-left: 4px solid #2196f3;
+  border-radius: 5px;
+  display: none;
+  font-size: 0.9em;
+}
+
+.resultado h3 {
+  color: #1976d2;
+  margin-bottom: 8px;
+  font-size: 1em;
+}
+
+/* Mapa ocupando tela inteira */
+#map {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  z-index: 1;
+}
+
+/* Toggle para mostrar/esconder painel */
+.toggle-panel {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 1000;
+  background: white;
+  border: none;
+  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  font-size: 1.5em;
+  cursor: pointer;
+  box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+  transition: 0.3s;
+}
+
+.toggle-panel:hover {
+  transform: scale(1.1);
+}
+
+.control-panel.hidden {
+  display: none;
+}
+
+/* Legenda de rotas */
+.route-legend {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  z-index: 1000;
+  background: white;
+  padding: 15px;
+  border-radius: 10px;
+  box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+  display: none;
+}
+
+.route-legend h4 {
+  margin-bottom: 10px;
+  font-size: 0.9em;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 5px;
+  font-size: 0.85em;
+}
+
+.legend-line {
+  width: 30px;
+  height: 4px;
+  margin-right: 10px;
+  border-radius: 2px;
+}
+
+@media (max-width: 768px) {
+  .control-panel {
+    max-width: 95%;
+    padding: 15px;
+  }
+  
+  .input-row {
+    grid-template-columns: 1fr;
+  }
+  
+  .header h1 {
+    font-size: 1.2em;
+  }
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<button class="toggle-panel" onclick="togglePanel()" title="Mostrar/Ocultar Painel">☰</button>
+
+<div class="control-panel" id="controlPanel">
+  <div class="header">
+    <h1>🗺️ GPS Multi-Destinos</h1>
+    <p>Otimize sua rota com múltiplos pontos de parada</p>
+  </div>
+  
+  <div class="input-row">
+    <div class="input-group">
+      <label>📍 Ponto de Partida</label>
+      <input type="text" id="origem" placeholder="Digite o endereço..." autocomplete="off">
+      <div class="autocomplete-dropdown" id="origemDropdown"></div>
+    </div>
+    
+    <div class="input-group">
+      <label>🎯 Adicionar Destino</label>
+      <input type="text" id="destino" placeholder="Digite o endereço..." autocomplete="off">
+      <div class="autocomplete-dropdown" id="destinoDropdown"></div>
+    </div>
+  </div>
+  
+  <div class="btn-group">
+    <button class="btn btn-add" onclick="addDestino()">➕ Adicionar</button>
+    <button class="btn btn-calc" onclick="calcularRota()">🧭 Calcular Rota</button>
+    <button class="btn btn-clear" onclick="limpar()">🗑️ Limpar</button>
+  </div>
+  
+  <div class="destinos-container">
+    <div id="lista"></div>
+  </div>
+  
+  <div class="resultado" id="resultado"></div>
+</div>
+
+<div class="route-legend" id="routeLegend">
+  <h4>Legenda de Rotas:</h4>
+  <div class="legend-item">
+    <div class="legend-line" style="background: #667eea;"></div>
+    <span>Rota de Ida</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-line" style="background: #f44336; border: 2px dashed #fff;"></div>
+    <span>Rota de Volta</span>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let map, routeLayerIda, routeLayerVolta, destinos = [];
+let autocompleteTimeout;
+
+// Inicializar mapa
+map = L.map('map').setView([-23.5505, -46.6333], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '© OpenStreetMap contributors'
+}).addTo(map);
+
+// Função de autocomplete
+async function setupAutocomplete(inputId, dropdownId) {
+  const input = document.getElementById(inputId);
+  const dropdown = document.getElementById(dropdownId);
+  
+  input.addEventListener('input', async function() {
+    clearTimeout(autocompleteTimeout);
+    const query = this.value.trim();
+    
+    if (query.length < 3) {
+      dropdown.style.display = 'none';
+      return;
+    }
+    
+    autocompleteTimeout = setTimeout(async () => {
+      try {
+        const results = await searchAddress(query);
+        displayAutocomplete(results, dropdown, input);
+      } catch (e) {
+        console.error('Erro no autocomplete:', e);
+      }
+    }, 300);
+  });
+  
+  // Fechar dropdown ao clicar fora
+  document.addEventListener('click', function(e) {
+    if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+      dropdown.style.display = 'none';
+    }
+  });
+}
+
+async function searchAddress(query) {
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&addressdetails=1`);
+  return await res.json();
+}
+
+function displayAutocomplete(results, dropdown, input) {
+  if (results.length === 0) {
+    dropdown.style.display = 'none';
+    return;
+  }
+  
+  dropdown.innerHTML = results.map(result => `
+    <div class="autocomplete-item" data-lat="${result.lat}" data-lon="${result.lon}" data-display="${result.display_name}">
+      ${result.display_name}
+    </div>
+  `).join('');
+  
+  dropdown.style.display = 'block';
+  
+  // Adicionar eventos de clique
+  dropdown.querySelectorAll('.autocomplete-item').forEach(item => {
+    item.addEventListener('click', function() {
+      input.value = this.dataset.display;
+      input.dataset.lat = this.dataset.lat;
+      input.dataset.lon = this.dataset.lon;
+      dropdown.style.display = 'none';
+    });
+  });
+}
+
+// Inicializar autocomplete para ambos os campos
+setupAutocomplete('origem', 'origemDropdown');
+setupAutocomplete('destino', 'destinoDropdown');
+
+async function geocode(address) {
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}`);
+  const data = await res.json();
+  return data[0] ? {lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon)} : null;
+}
+
+function addDestino() {
+  const input = document.getElementById('destino');
+  const val = input.value.trim();
+  if (val) {
+    destinos.push(val);
+    input.value = '';
+    input.dataset.lat = '';
+    input.dataset.lon = '';
+    atualizarLista();
+  }
+}
+
+function atualizarLista() {
+  document.getElementById('lista').innerHTML = destinos.map((d, i) => `
+    <div class="destino-item">
+      <span><strong>${i + 1}.</strong> ${d}</span>
+      <button class="btn-remove" onclick="remover(${i})">✕</button>
+    </div>
+  `).join('');
+}
+
+function remover(i) {
+  destinos.splice(i, 1);
+  atualizarLista();
+}
+
+async function calcularRota() {
+  const origem = document.getElementById('origem').value.trim();
+  if (!origem || destinos.length === 0) {
+    alert('Adicione origem e pelo menos um destino!');
+    return;
+  }
+
+  try {
+    const pontos = [origem, ...destinos, origem]; // Adiciona origem no final para rota de volta
+    const coords = [];
+    
+    for (let p of pontos) {
+      const c = await geocode(p);
+      if (!c) {
+        alert(`Não foi possível localizar: ${p}`);
+        return;
+      }
+      coords.push(c);
+    }
+
+    // Calcular rota de ida (origem -> destinos)
+    const pontosIda = pontos.slice(0, -1);
+    const coordsIda = coords.slice(0, -1);
+    const coordStrIda = coordsIda.map(c => `${c.lon},${c.lat}`).join(';');
+    const resIda = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordStrIda}?overview=full&geometries=geojson`);
+    const dataIda = await resIda.json();
+
+    if (dataIda.code !== 'Ok') {
+      alert('Erro ao calcular rota de ida');
+      return;
+    }
+
+    // Calcular rota de volta (último destino -> origem)
+    const pontosVolta = [pontosIda[pontosIda.length - 1], pontos[0]];
+    const coordsVolta = [coordsIda[coordsIda.length - 1], coords[0]];
+    const coordStrVolta = coordsVolta.map(c => `${c.lon},${c.lat}`).join(';');
+    const resVolta = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordStrVolta}?overview=full&geometries=geojson`);
+    const dataVolta = await resVolta.json();
+
+    // Limpar rotas anteriores
+    if (routeLayerIda) map.removeLayer(routeLayerIda);
+    if (routeLayerVolta) map.removeLayer(routeLayerVolta);
+    map.eachLayer(l => {
+      if (l instanceof L.Marker) map.removeLayer(l);
+    });
+
+    // Desenhar rota de ida (linha sólida azul)
+    routeLayerIda = L.geoJSON(dataIda.routes[0].geometry, {
+      style: {
+        color: '#667eea',
+        weight: 6,
+        opacity: 0.8
+      }
+    }).addTo(map);
+
+    // Desenhar rota de volta (linha vermelha tracejada com offset)
+    if (dataVolta.code === 'Ok') {
+      routeLayerVolta = L.geoJSON(dataVolta.routes[0].geometry, {
+        style: {
+          color: '#f44336',
+          weight: 5,
+          opacity: 0.7,
+          dashArray: '10, 10',
+          offset: 5 // Offset visual
+        }
+      }).addTo(map);
+    }
+
+    // Ajustar visualização
+    const allBounds = L.latLngBounds([]);
+    allBounds.extend(routeLayerIda.getBounds());
+    if (routeLayerVolta) allBounds.extend(routeLayerVolta.getBounds());
+    map.fitBounds(allBounds, { padding: [50, 50] });
+
+    // Adicionar marcadores
+    coordsIda.forEach((c, i) => {
+      const icon = L.divIcon({
+        html: `<div style="background: ${i === 0 ? '#4caf50' : '#667eea'}; color: white; border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">${i === 0 ? '🏁' : i}</div>`,
+        className: '',
+        iconSize: [30, 30]
+      });
+      
+      L.marker([c.lat, c.lon], {icon}).addTo(map)
+        .bindPopup(`<b>${i === 0 ? '📍 Origem' : '🎯 Destino ' + i}</b><br>${pontosIda[i]}`);
+    });
+
+    // Calcular estatísticas
+    const distIda = dataIda.routes[0].distance / 1000;
+    const tempoIda = dataIda.routes[0].duration / 60;
+    const distVolta = dataVolta.code === 'Ok' ? dataVolta.routes[0].distance / 1000 : 0;
+    const tempoVolta = dataVolta.code === 'Ok' ? dataVolta.routes[0].duration / 60 : 0;
+    const distTotal = distIda + distVolta;
+    const tempoTotal = tempoIda + tempoVolta;
+
+    document.getElementById('resultado').innerHTML = `
+      <h3>✅ Rota Calculada</h3>
+      <p><strong>Distância Ida:</strong> ${distIda.toFixed(2)} km | <strong>Volta:</strong> ${distVolta.toFixed(2)} km</p>
+      <p><strong>Distância Total:</strong> ${distTotal.toFixed(2)} km</p>
+      <p><strong>Tempo Total:</strong> ${Math.floor(tempoTotal / 60)}h ${Math.floor(tempoTotal % 60)}min</p>
+      <p><strong>Paradas:</strong> ${destinos.length}</p>
+    `;
+    document.getElementById('resultado').style.display = 'block';
+    document.getElementById('routeLegend').style.display = 'block';
+
+  } catch (e) {
+    alert('Erro ao processar rota: ' + e.message);
+  }
+}
+
+function limpar() {
+  destinos = [];
+  document.getElementById('origem').value = '';
+  document.getElementById('destino').value = '';
+  document.getElementById('resultado').style.display = 'none';
+  document.getElementById('routeLegend').style.display = 'none';
+  atualizarLista();
+  
+  if (routeLayerIda) map.removeLayer(routeLayerIda);
+  if (routeLayerVolta) map.removeLayer(routeLayerVolta);
+  map.eachLayer(l => {
+    if (l instanceof L.Marker) map.removeLayer(l);
+  });
+}
+
+function togglePanel() {
+  const panel = document.getElementById('controlPanel');
+  panel.classList.toggle('hidden');
+}
+
+// Permitir adicionar destino com Enter
+document.getElementById('destino').addEventListener('keypress', function(e) {
+  if (e.key === 'Enter') {
+    addDestino();
+  }
+});
+</script>
+</body>
+</html>
